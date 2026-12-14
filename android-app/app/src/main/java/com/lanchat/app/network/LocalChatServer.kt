@@ -368,8 +368,10 @@ class LocalChatServer(
             "delete_group" -> {
                 val gId = json.optString("groupId", "")
                 if (gId.isNotEmpty() && gId != "general") {
-                    groups.removeAll { it.optString("id") == gId }
-                    messageHistory.removeAll { it.optString("roomId") == gId }
+                    val remGroups = groups.filter { it.optString("id") == gId }
+                    groups.removeAll(remGroups)
+                    val remMsgs = messageHistory.filter { it.optString("roomId") == gId }
+                    messageHistory.removeAll(remMsgs)
                     saveServerGroups()
                     saveServerHistory()
                     broadcastGroups()
