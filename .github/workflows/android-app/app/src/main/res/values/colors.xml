@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_deep">#090B14</color>
+    <color name="bg_card">#14182A</color>
+    <color name="bg_surface">#1C2238</color>
+    <color name="stroke_glass">#2A314D</color>
+    <color name="text_primary">#F3F6FF</color>
+    <color name="text_secondary">#98A3C7</color>
+    <color name="text_muted">#667196</color>
+    <color name="accent_indigo">#6C63FF</color>
+    <color name="accent_cyan">#00D2FF</color>
+    <color name="success_green">#22C55E</color>
+    <color name="danger_red">#FF4D6D</color>
+</resources>

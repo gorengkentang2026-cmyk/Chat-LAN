@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chat LAN — WiFi Chat Tanpa Internet</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="aurora-bg">
+    <div class="aurora-orb orb-1"></div>
+    <div class="aurora-orb orb-2"></div>
+    <div class="aurora-orb orb-3"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastBanner" class="toast-banner hidden"></div>
+
+  <!-- Join / Account Registration Modal -->
+  <div id="setupModal" class="modal-overlay active">
+    <div class="glass-card setup-card">
+      <div class="brand-badge">
+        <span class="pulse-dot"></span>
+        <span>WiFi LAN • Offline Ready</span>
+      </div>
+      <h1 class="setup-title">Chat <span class="gradient-text">LAN</span></h1>
+      <p class="setup-subtitle">Ngobrol, kirim foto, video &amp; stiker di WiFi yang sama tanpa internet. (1 perangkat = 1 akun)</p>
+
+      <div class="avatar-picker-wrap">
+        <label for="setupAvatarInput" class="avatar-upload-ring" title="Upload Foto Profil">
+          <img id="setupAvatarPreview" src="" alt="Avatar" class="hidden" />
+          <div id="setupAvatarPlaceholder" class="avatar-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <span class="avatar-cam-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+          </span>
+        </label>
+        <input type="file" id="setupAvatarInput" accept="image/*" hidden />
+        <span class="avatar-hint">Ketuk untuk upload foto profil</span>
+      </div>
+
+      <div class="name-grid">
+        <div class="input-group">
+          <label for="firstNameInput">Nama Depan</label>
+          <input type="text" id="firstNameInput" placeholder="Bebas tanda baca..." maxlength="30" autocomplete="off" />
+        </div>
+        <div class="input-group">
+          <label for="lastNameInput">Nama Belakang</label>
+          <input type="text" id="lastNameInput" placeholder="Bebas tanda baca..." maxlength="30" autocomplete="off" />
+        </div>
+      </div>
+
+      <p id="accountLockNotice" class="lock-notice hidden">🔒 Akun perangkat ini sudah terdaftar (1 perangkat hanya 1 akun).</p>
+
+      <button id="joinBtn" class="btn-primary">
+        <span>Masuk ke ALL USER ROOM</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="5" y1="12" x2="19" y2="12"/>
+          <polyline points="12 5 19 12 12 19"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Chat App -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar glass-panel">
+      <div class="sidebar-header">
+        <div class="logo-row">
+          <div class="logo-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+          </div>
+          <div>
+            <h2>Chat LAN</h2>
+            <span id="connectionStatus" class="status-pill online">Terhubung WiFi</span>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- My Profile Card -->
+      <div class="my-profile-card">
+        <div class="my-profile-info">
+          <div class="avatar-circle small" id="myAvatarWrap"></div>
+          <div class="my-profile-text">
+            <div id="myDisplayName" class="my-name">User</div>
+            <div class="my-role">Browser Client • 1 Akun</div>
+          </div>
+        </div>
+        <button id="editProfileBtn" class="icon-btn subtle" title="Ganti Foto Profil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Room URL Info -->
+      <div class="room-share-box">
+        <div class="room-share-label">Alamat Server WiFi</div>
+        <div class="room-share-row">
+          <code id="serverAddressText">http://localhost:8080</code>
+          <button id="copyUrlBtn" class="copy-chip">Salin</button>
+        </div>
+      </div>
+
+      <!-- Groups Section -->
+      <div class="section-title">
+        <span>Grup Chat</span>
+        <button id="openCreateGroupBtn" class="create-group-btn" title="Buat Grup Baru">+ Buat Grup</button>
+      </div>
+      <div id="groupsList" class="groups-list"></div>
+
+      <!-- Online Users / Private Chat -->
+      <div class="section-title" style="margin-top: 14px;">
+        <span>Chat Privat (Online)</span>
+        <span id="onlineCountBadge" class="count-badge">0</span>
+      </div>
+      <div id="onlineUsersList" class="users-list"></div>
+    </aside>
+
+    <!-- Chat Area -->
+    <main class="chat-main glass-panel">
+      <header class="chat-header">
+        <div class="chat-header-left">
+          <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <div>
+            <h3 id="activeRoomTitle">ALL USER ROOM</h3>
+            <p id="typingIndicator" class="typing-text">Semua perangkat di WiFi ini dapat bergabung</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span class="wifi-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+            </svg>
+            LAN Mode
+          </span>
+        </div>
+      </header>
+
+      <div id="messagesContainer" class="messages-container"></div>
+
+      <!-- Reply Preview Bar -->
+      <div id="replyBar" class="reply-bar hidden">
+        <div class="reply-bar-content">
+          <span class="reply-bar-label">Membalas <strong id="replyTargetName"></strong></span>
+          <span id="replyTargetText" class="reply-bar-snippet"></span>
+        </div>
+        <button id="cancelReplyBtn" class="remove-img-btn" style="position:static;" title="Batal Balas">✕</button>
+      </div>
+
+      <!-- Pending Media Preview -->
+      <div id="imagePreviewBar" class="image-preview-bar hidden">
+        <div class="preview-thumb-wrap">
+          <img id="pendingImageThumb" src="" alt="Preview" class="hidden" />
+          <video id="pendingVideoThumb" src="" muted class="hidden"></video>
+          <button id="removePendingImgBtn" class="remove-img-btn" title="Hapus media">✕</button>
+        </div>
+        <span id="pendingMediaCaption" class="preview-caption">Media siap dikirim</span>
+      </div>
+
+      <!-- Sticker Picker Panel -->
+      <div id="stickerPanel" class="sticker-panel hidden"></div>
+
+      <!-- Composer -->
+      <form id="chatForm" class="chat-composer">
+        <input type="file" id="chatImageInput" accept="image/*,video/*" hidden />
+        <button type="button" id="attachImageBtn" class="composer-icon-btn" title="Kirim Foto atau Video">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <polyline points="21 15 16 10 5 21"/>
+          </svg>
+        </button>
+        <button type="button" id="stickerBtn" class="composer-icon-btn" title="Kirim Stiker">
+          <span style="font-size: 20px;">😊</span>
+        </button>
+        <input type="text" id="messageInput" placeholder="Ketik pesan, stiker, atau pilih foto/video..." autocomplete="off" />
+        <button type="submit" id="sendBtn" class="send-btn" title="Kirim">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <!-- Lightbox Modal for Fullscreen Photo -->
+  <div id="lightboxModal" class="modal-overlay hidden">
+    <button id="closeLightboxBtn" class="lightbox-close">✕</button>
+    <img id="lightboxImg" src="" alt="Preview" class="lightbox-img" />
+  </div>
+
+  <!-- Edit Profile Photo Modal -->
+  <div id="editProfileModal" class="modal-overlay hidden">
+    <div class="glass-card setup-card compact">
+      <h2>Foto Profil</h2>
+      <p class="setup-subtitle" style="margin-bottom: 14px;">1 perangkat = 1 akun. Anda dapat mengganti foto profil kapan saja.</p>
+      <div class="avatar-picker-wrap">
+        <label for="editAvatarInput" class="avatar-upload-ring">
+          <img id="editAvatarPreview" src="" alt="Avatar" class="hidden" />
+          <div id="editAvatarPlaceholder" class="avatar-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <span class="avatar-cam-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+          </span>
+        </label>
+        <input type="file" id="editAvatarInput" accept="image/*" hidden />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelEditBtn" class="btn-secondary">Batal</button>
+        <button id="saveEditBtn" class="btn-primary">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Group Modal -->
+  <div id="createGroupModal" class="modal-overlay hidden">
+    <div class="glass-card setup-card compact">
+      <h2>Buat Grup Baru</h2>
+      <p class="setup-subtitle" style="margin-bottom: 16px;">Buat ruang obrolan khusus untuk tim atau teman di WiFi ini.</p>
+      <div class="input-group">
+        <label for="newGroupNameInput">Nama Grup</label>
+        <input type="text" id="newGroupNameInput" placeholder="Contoh: Tim Proyek, Keluarga..." maxlength="28" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelCreateGroupBtn" class="btn-secondary">Batal</button>
+        <button id="confirmCreateGroupBtn" class="btn-primary">Buat Grup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
