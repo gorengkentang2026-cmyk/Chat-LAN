@@ -27,6 +27,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Ensure Keystore Alias is Set
+        working-directory: android-app/app
+        run: |
+          openssl pkcs12 -in chatlan.p12 -passin pass:chatlan_release_key -nodes -out temp_key.pem
+          openssl pkcs12 -export -in temp_key.pem -out chatlan.p12 -name chatlan -passout pass:chatlan_release_key
+          rm -f temp_key.pem
+
       - name: Build Updatable Release APK
         working-directory: android-app
         run: gradle assembleRelease --no-daemon
