@@ -36,6 +36,46 @@ class LocalChatServer(
         add(JSONObject().put("id", "general").put("name", "ALL USER ROOM"))
     }
     private val uploadsDir = File(context.cacheDir, "chatlan_uploads").apply { mkdirs() }
+    private val serverHistoryFile = File(context.filesDir, "server_history.json")
+    private val serverGroupsFile = File(context.filesDir, "server_groups.json")
+
+    init {
+        loadServerState()
+    }
+
+    private fun loadServerState() {
+        runCatching {
+            if (serverHistoryFile.exists()) {
+                val arr = JSONArray(serverHistoryFile.readText())
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { messageHistory.add(it) }
+                }
+            }
+        }
+        runCatching {
+            if (serverGroupsFile.exists()) {
+                val arr = JSONArray(serverGroupsFile.readText())
+                if (arr.length() > 0) {
+                    groups.clear()
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.let { groups.add(it) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveServerHistory() {
+        runCatching {
+            serverHistoryFile.writeText(JSONArray(messageHistory).toString())
+        }
+    }
+
+    private fun saveServerGroups() {
+        runCatching {
+            serverGroupsFile.writeText(JSONArray(groups).toString())
+        }
+    }
 
     var hostName: String = "Chat LAN"
         private set
@@ -308,6 +348,7 @@ class LocalChatServer(
                         put("createdBy", session.userId)
                     }
                     groups.add(newGroup)
+                    saveServerGroups()
                     broadcastGroups()
                     broadcastSystem("${session.name} membuat grup \"$gName\"")
                 }
@@ -339,9 +380,10 @@ class LocalChatServer(
                     put("timestamp", json.optLong("timestamp", System.currentTimeMillis()))
                 }
                 messageHistory.add(msg)
-                while (messageHistory.size > 300) {
+                while (messageHistory.size > 500) {
                     messageHistory.removeAt(0)
                 }
+                saveServerHistory()
                 if (roomId.startsWith("dm_")) {
                     sendToDmParticipants(roomId, msg.toString())
                 } else {
@@ -354,6 +396,7 @@ class LocalChatServer(
                 val target = messageHistory.firstOrNull { it.optString("id") == msgId }
                 if (target != null && target.optString("userId") == session.userId) {
                     messageHistory.remove(target)
+                    saveServerHistory()
                     val resp = JSONObject().apply {
                         put("type", "delete_message")
                         put("messageId", msgId)
@@ -393,6 +436,7 @@ class LocalChatServer(
                         } else {
                             arr.put(uid)
                         }
+                        saveServerHistory()
                         val resp = JSONObject().apply {
                             put("type", "react_message")
                             put("messageId", msgId)
