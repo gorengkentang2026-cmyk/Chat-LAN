@@ -20,10 +20,17 @@
 
   let activeRoomId = 'general';
   let activeTargetUserId = '';
-  let groupsListData = [{ id: 'general', name: 'ALL USER ROOM' }];
+  let groupsListData = JSON.parse(localStorage.getItem('chatlan_groups') || 'null') || [{ id: 'general', name: 'ALL USER ROOM' }];
   let usersListData = [];
-  const messagesByRoom = {};
+  const messagesByRoom = JSON.parse(localStorage.getItem('chatlan_history') || '{}');
   const unreadByRoom = {};
+
+  function saveLocalHistory() {
+    try {
+      localStorage.setItem('chatlan_history', JSON.stringify(messagesByRoom));
+      localStorage.setItem('chatlan_groups', JSON.stringify(groupsListData));
+    } catch {}
+  }
 
   const STICKERS = ['😎', '🥳', '🔥', '🚀', '❤️', '😂', '😭', '🤯', '👍', '👏', '🙌', '💯', '🤩', '😴', '🤖', '🎉'];
   const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
@@ -520,15 +527,17 @@
         if (data.type === 'error') {
           alert(data.message);
         } else if (data.type === 'history') {
-          Object.keys(messagesByRoom).forEach((k) => delete messagesByRoom[k]);
           (data.messages || []).forEach((m) => {
             const rId = m.roomId || 'general';
             if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
-            messagesByRoom[rId].push(m);
+            if (!m.id || !messagesByRoom[rId].some((x) => x.id === m.id)) {
+              messagesByRoom[rId].push(m);
+            }
           });
           if (data.groups && data.groups.length > 0) {
             groupsListData = data.groups;
           }
+          saveLocalHistory();
           usersListData = data.users || [];
           switchRoom(
             activeRoomId,
@@ -538,13 +547,17 @@
           );
         } else if (data.type === 'groups') {
           groupsListData = data.groups || [];
+          saveLocalHistory();
           renderGroups();
         } else if (data.type === 'users') {
           renderOnlineUsers(data.users || []);
         } else if (data.type === 'chat') {
           const rId = data.roomId || 'general';
           if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
-          messagesByRoom[rId].push(data);
+          if (!data.id || !messagesByRoom[rId].some((x) => x.id === data.id)) {
+            messagesByRoom[rId].push(data);
+            saveLocalHistory();
+          }
           if (rId === activeRoomId) {
             appendChatMessage(data);
           } else {
@@ -557,13 +570,17 @@
           const rId = data.roomId || 'general';
           if (messagesByRoom[rId]) {
             messagesByRoom[rId] = messagesByRoom[rId].filter((m) => m.id !== data.messageId);
+            saveLocalHistory();
           }
           const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"]`);
           if (el) el.remove();
         } else if (data.type === 'react_message') {
           const rId = data.roomId || 'general';
           const targetMsg = (messagesByRoom[rId] || []).find((m) => m.id === data.messageId);
-          if (targetMsg) targetMsg.reactions = data.reactions || {};
+          if (targetMsg) {
+            targetMsg.reactions = data.reactions || {};
+            saveLocalHistory();
+          }
           const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"] .reactions-row`);
           if (el && targetMsg) renderReactionsInto(el, targetMsg);
         } else if (data.type === 'system') {
