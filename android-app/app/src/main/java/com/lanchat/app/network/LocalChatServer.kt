@@ -341,16 +341,43 @@ class LocalChatServer(
             }
             "create_group" -> {
                 val gName = json.optString("name", "").trim()
+                val gAvatar = json.optString("avatarUrl", "")
                 if (gName.isNotEmpty()) {
                     val newGroup = JSONObject().apply {
                         put("id", "grp_${UUID.randomUUID().toString().take(8)}")
                         put("name", gName)
+                        put("avatarUrl", gAvatar)
                         put("createdBy", session.userId)
                     }
                     groups.add(newGroup)
                     saveServerGroups()
                     broadcastGroups()
                     broadcastSystem("${session.name} membuat grup \"$gName\"")
+                }
+            }
+            "update_group" -> {
+                val gId = json.optString("groupId", "")
+                val gAvatar = json.optString("avatarUrl", "")
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (target != null && gAvatar.isNotEmpty()) {
+                    target.put("avatarUrl", gAvatar)
+                    saveServerGroups()
+                    broadcastGroups()
+                }
+            }
+            "delete_group" -> {
+                val gId = json.optString("groupId", "")
+                if (gId.isNotEmpty() && gId != "general") {
+                    groups.removeAll { it.optString("id") == gId }
+                    messageHistory.removeAll { it.optString("roomId") == gId }
+                    saveServerGroups()
+                    saveServerHistory()
+                    broadcastGroups()
+                    val resp = JSONObject().apply {
+                        put("type", "delete_group")
+                        put("groupId", gId)
+                    }.toString()
+                    broadcastAll(resp)
                 }
             }
             "update_profile" -> {

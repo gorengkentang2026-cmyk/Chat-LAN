@@ -9,7 +9,8 @@ data class ChatUser(
 
 data class ChatGroup(
     val id: String,
-    val name: String
+    val name: String,
+    val avatarUrl: String = ""
 )
 
 data class ChatMessage(

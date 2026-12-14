@@ -55,7 +55,12 @@ object ChatStorage {
         runCatching {
             val arr = JSONArray()
             groups.forEach { g ->
-                arr.put(JSONObject().put("id", g.id).put("name", g.name))
+                arr.put(
+                    JSONObject()
+                        .put("id", g.id)
+                        .put("name", g.name)
+                        .put("avatarUrl", g.avatarUrl)
+                )
             }
             File(context.filesDir, GRP_FILE).writeText(arr.toString())
         }
@@ -70,7 +75,13 @@ object ChatStorage {
                 val arr = JSONArray(file.readText())
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
-                    list.add(ChatGroup(o.optString("id"), o.optString("name")))
+                    list.add(
+                        ChatGroup(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            avatarUrl = o.optString("avatarUrl", "")
+                        )
+                    )
                 }
             }
         }

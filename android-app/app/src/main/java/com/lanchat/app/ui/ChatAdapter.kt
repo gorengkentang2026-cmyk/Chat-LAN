@@ -1,5 +1,11 @@
 package com.lanchat.app.ui
 
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -134,7 +140,7 @@ class ChatAdapter(
         }
 
         tvText.visibility = if (msg.text.isNotBlank()) View.VISIBLE else View.GONE
-        tvText.text = msg.text
+        tvText.text = formatMentions(msg.text)
         tvTime.text = timeFormat.format(Date(msg.timestamp))
         ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar)
 
@@ -171,6 +177,27 @@ class ChatAdapter(
         bubbleContainer.setOnClickListener {
             onMessageLongClick(msg)
         }
+    }
+
+    private fun formatMentions(text: String): CharSequence {
+        if (!text.contains("@")) return text
+        val spannable = SpannableString(text)
+        val regex = Regex("@[^\\s@#]+(?:\\s+[^\\s@#]+)?")
+        regex.findAll(text).forEach { match ->
+            spannable.setSpan(
+                ForegroundColorSpan(Color.parseColor("#00E5FF")),
+                match.range.first,
+                match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            spannable.setSpan(
+                StyleSpan(Typeface.BOLD),
+                match.range.first,
+                match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        return spannable
     }
 
     class SentVH(v: View) : RecyclerView.ViewHolder(v) {

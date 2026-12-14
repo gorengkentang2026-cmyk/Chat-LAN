@@ -28,7 +28,8 @@ data class ConversationItem(
 class ConversationAdapter(
     private val serverBaseUrlProvider: () -> String,
     private val scope: CoroutineScope,
-    private val onClick: (ConversationItem) -> Unit
+    private val onClick: (ConversationItem) -> Unit,
+    private val onLongClick: (ConversationItem) -> Unit = {}
 ) : RecyclerView.Adapter<ConversationAdapter.ConvVH>() {
 
     private val items = mutableListOf<ConversationItem>()
@@ -62,14 +63,14 @@ class ConversationAdapter(
 
         holder.onlineDot.visibility = if (!item.isGroup && item.isOnline) View.VISIBLE else View.GONE
 
-        if (item.isGroup) {
-            holder.ivAvatar.visibility = View.GONE
-            holder.tvIcon.visibility = View.VISIBLE
-            holder.tvIcon.text = if (item.roomId == "general") "🌐" else "#"
-        } else if (item.avatarUrl.isNotBlank()) {
+        if (item.avatarUrl.isNotBlank()) {
             holder.tvIcon.visibility = View.GONE
             holder.ivAvatar.visibility = View.VISIBLE
             ImageUploader.loadInto(scope, serverBaseUrlProvider(), item.avatarUrl, holder.ivAvatar)
+        } else if (item.isGroup) {
+            holder.ivAvatar.visibility = View.GONE
+            holder.tvIcon.visibility = View.VISIBLE
+            holder.tvIcon.text = if (item.roomId == "general") "🌐" else "#"
         } else {
             holder.ivAvatar.visibility = View.GONE
             holder.tvIcon.visibility = View.VISIBLE
@@ -77,6 +78,10 @@ class ConversationAdapter(
         }
 
         holder.itemView.setOnClickListener { onClick(item) }
+        holder.itemView.setOnLongClickListener {
+            onLongClick(item)
+            true
+        }
     }
 
     class ConvVH(v: View) : RecyclerView.ViewHolder(v) {

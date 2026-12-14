@@ -244,6 +244,18 @@
             android:text="😊"
             android:textSize="20sp" />
 
+        <TextView
+            android:id="@+id/btnMention"
+            android:layout_width="40dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_input_field"
+            android:gravity="center"
+            android:text="\@"
+            android:textColor="@color/accent_cyan"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
         <EditText
             android:id="@+id/etMessage"
             android:layout_width="0dp"

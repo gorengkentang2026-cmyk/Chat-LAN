@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,8 +26,8 @@ import com.lanchat.app.databinding.ActivityHomeBinding
 import com.lanchat.app.model.ChatMessage
 import com.lanchat.app.network.ChatClientManager
 import com.lanchat.app.network.ImageUploader
-import com.lanchat.app.network.ServerHolder
 import com.lanchat.app.network.UdpDiscovery
+import com.lanchat.app.ui.AppStrings
 import com.lanchat.app.ui.ConversationAdapter
 import com.lanchat.app.ui.ConversationItem
 import kotlinx.coroutines.launch
@@ -38,6 +39,10 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private lateinit var adapter: ConversationAdapter
     private var isForeground = true
     private var searchQuery = ""
+
+    private var pendingNewGroupAvatarUrl = ""
+    private var pendingNewGroupPhotoLabel: TextView? = null
+    private var pendingEditGroupId: String = ""
 
     private val prefs by lazy { getSharedPreferences("chatlan_prefs", MODE_PRIVATE) }
 
@@ -63,11 +68,44 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
+    private val pickGroupPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            pendingNewGroupPhotoLabel?.text = "⏳ Uploading..."
+            lifecycleScope.launch {
+                val url = ImageUploader.uploadImageUri(this@HomeActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                if (url != null) {
+                    pendingNewGroupAvatarUrl = url
+                    pendingNewGroupPhotoLabel?.text = AppStrings.tr(this@HomeActivity, "group_photo_ready")
+                } else {
+                    pendingNewGroupPhotoLabel?.text = AppStrings.tr(this@HomeActivity, "pick_group_photo")
+                }
+            }
+        }
+    }
+
+    private val pickEditGroupPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && pendingEditGroupId.isNotEmpty()) {
+            val gId = pendingEditGroupId
+            lifecycleScope.launch {
+                val url = ImageUploader.uploadImageUri(this@HomeActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                if (url != null) {
+                    ChatClientManager.updateGroupAvatar(this@HomeActivity, gId, url)
+                    Toast.makeText(this@HomeActivity, "Foto grup diperbarui", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppStrings.applySavedTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         createNotificationChannel()
+
+        binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
+        binding.fabNewGroup.text = AppStrings.tr(this, "new_group_btn")
+        binding.btnWifiSettings.text = AppStrings.tr(this, "settings_btn")
 
         val uid = prefs.getString("user_id", "") ?: ""
         val devId = prefs.getString("device_id", uid) ?: uid
@@ -86,15 +124,17 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
         adapter = ConversationAdapter(
             serverBaseUrlProvider = { ChatClientManager.serverBaseUrl },
-            scope = lifecycleScope
-        ) { item ->
-            val intent = Intent(this, ChatActivity::class.java).apply {
-                putExtra("room_id", item.roomId)
-                putExtra("room_title", item.title)
-                putExtra("target_user_id", item.targetUserId)
-            }
-            startActivity(intent)
-        }
+            scope = lifecycleScope,
+            onClick = { item ->
+                val intent = Intent(this, ChatActivity::class.java).apply {
+                    putExtra("room_id", item.roomId)
+                    putExtra("room_title", item.title)
+                    putExtra("target_user_id", item.targetUserId)
+                }
+                startActivity(intent)
+            },
+            onLongClick = { item -> showConversationOptionsDialog(item) }
+        )
         binding.rvConversations.layoutManager = LinearLayoutManager(this)
         binding.rvConversations.adapter = adapter
 
@@ -108,7 +148,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         })
 
         binding.fabNewGroup.setOnClickListener { showCreateGroupDialog() }
-        binding.btnWifiSettings.setOnClickListener { showWifiSettingsDialog() }
+        binding.btnWifiSettings.setOnClickListener { showMainSettingsDialog() }
 
         rebuildConversations()
 
@@ -132,9 +172,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     override fun onDestroy() {
         super.onDestroy()
         ChatClientManager.removeListener(this)
-        if (isFinishing && ChatClientManager.isHost) {
-            ServerHolder.stopServer()
-        }
     }
 
     override fun onStateUpdated() {
@@ -158,7 +195,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private fun rebuildConversations() {
         val list = mutableListOf<ConversationItem>()
 
-        // 1. Groups (ALL USER ROOM + Custom Groups)
         ChatClientManager.groupsList.forEach { g ->
             val msgs = ChatClientManager.messagesByRoom[g.id].orEmpty()
             val last = msgs.lastOrNull()
@@ -168,7 +204,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     roomId = g.id,
                     title = g.name,
                     subtitle = subtitle,
-                    avatarUrl = "",
+                    avatarUrl = g.avatarUrl,
                     isGroup = true,
                     isOnline = true,
                     targetUserId = "",
@@ -178,7 +214,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             )
         }
 
-        // 2. Private Chats (Online users + Known contacts)
         val onlineIds = ChatClientManager.onlineUsers.map { it.userId }.toSet()
         val combinedUsers = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
             .distinctBy { it.userId }
@@ -205,7 +240,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             )
         }
 
-        // Sort: ALL USER ROOM first, then by recent message timestamp or online status
         val sorted = list.sortedWith(
             compareByDescending<ConversationItem> { it.roomId == "general" }
                 .thenByDescending { it.lastTimestamp }
@@ -231,22 +265,123 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
-    private fun showCreateGroupDialog() {
-        val input = EditText(this).apply { hint = "Nama grup baru (misal: Tim Proyek)" }
+    private fun showConversationOptionsDialog(item: ConversationItem) {
+        val actions = mutableListOf<String>()
+        val callbacks = mutableListOf<() -> Unit>()
+
+        if (item.isGroup && item.roomId != "general") {
+            actions.add(AppStrings.tr(this, "change_group_photo"))
+            callbacks.add {
+                pendingEditGroupId = item.roomId
+                pickEditGroupPhotoLauncher.launch("image/*")
+            }
+        }
+
+        actions.add(AppStrings.tr(this, "clear_chat_action"))
+        callbacks.add {
+            AlertDialog.Builder(this)
+                .setTitle(AppStrings.tr(this, "delete_chat_title"))
+                .setMessage(AppStrings.tr(this, "delete_chat_msg"))
+                .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                    ChatClientManager.clearRoomHistory(this, item.roomId)
+                }
+                .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                .show()
+        }
+
+        if (item.isGroup && item.roomId != "general") {
+            actions.add("🗑 " + AppStrings.tr(this, "delete_group_title").removeSuffix("?"))
+            callbacks.add {
+                AlertDialog.Builder(this)
+                    .setTitle(AppStrings.tr(this, "delete_group_title"))
+                    .setMessage(AppStrings.tr(this, "delete_group_msg"))
+                    .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                        ChatClientManager.deleteGroup(this, item.roomId)
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
+            }
+        }
+
         AlertDialog.Builder(this)
-            .setTitle("Buat Grup Baru")
-            .setView(input)
-            .setPositiveButton("Buat") { _, _ ->
+            .setTitle(item.title)
+            .setItems(actions.toTypedArray()) { _, which -> callbacks[which].invoke() }
+            .show()
+    }
+
+    private fun showCreateGroupDialog() {
+        pendingNewGroupAvatarUrl = ""
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
+        }
+        val input = EditText(this).apply {
+            hint = AppStrings.tr(this@HomeActivity, "create_group_hint")
+        }
+        val btnPickPhoto = Button(this).apply {
+            text = AppStrings.tr(this@HomeActivity, "pick_group_photo")
+            isAllCaps = false
+            setOnClickListener { pickGroupPhotoLauncher.launch("image/*") }
+        }
+        pendingNewGroupPhotoLabel = btnPickPhoto
+        container.addView(input)
+        container.addView(btnPickPhoto)
+
+        AlertDialog.Builder(this)
+            .setTitle(AppStrings.tr(this, "create_group_title"))
+            .setView(container)
+            .setPositiveButton(AppStrings.tr(this, "create")) { _, _ ->
                 val gName = input.text.toString().trim()
                 if (gName.isNotEmpty()) {
-                    val payload = JSONObject().apply {
-                        put("type", "create_group")
-                        put("name", gName)
-                    }.toString()
-                    ChatClientManager.sendRawJson(payload)
+                    ChatClientManager.createGroupManually(this, gName, pendingNewGroupAvatarUrl)
                 }
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+            .show()
+    }
+
+    private fun showMainSettingsDialog() {
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "1.0"
+
+        val themeLabel = if (AppStrings.isLightMode(this)) {
+            AppStrings.tr(this, "theme_light")
+        } else {
+            AppStrings.tr(this, "theme_dark")
+        }
+        val langLabel = if (AppStrings.isEnglish(this)) {
+            AppStrings.tr(this, "lang_en")
+        } else {
+            AppStrings.tr(this, "lang_id")
+        }
+
+        val items = arrayOf(
+            themeLabel,
+            langLabel,
+            AppStrings.tr(this, "wifi_settings"),
+            "ℹ Chat LAN v$versionName"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle(AppStrings.tr(this, "settings_title"))
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val nextTheme = if (AppStrings.isLightMode(this)) "dark" else "light"
+                        prefs.edit().putString("theme_mode", nextTheme).apply()
+                        AppStrings.applySavedTheme(this)
+                        recreate()
+                    }
+                    1 -> {
+                        val nextLang = if (AppStrings.isEnglish(this)) "id" else "en"
+                        prefs.edit().putString("app_lang", nextLang).apply()
+                        recreate()
+                    }
+                    2 -> showWifiSettingsDialog()
+                }
+            }
+            .setNegativeButton(AppStrings.tr(this, "close"), null)
             .show()
     }
 
@@ -260,12 +395,12 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             setPadding(48, 24, 48, 12)
         }
         val tvInfo = TextView(this).apply {
-            text = "IP WiFi Anda: $localIp\nBrowser URL: ${ChatClientManager.shareWebUrl}\nStatus: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
+            text = "IP WiFi: $localIp\nBrowser URL: ${ChatClientManager.shareWebUrl}\nMode: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
             textSize = 13f
         }
         val etIp = EditText(this).apply {
             setText(if (isLocked) lockedIp else localIp)
-            hint = "IP WiFi / Host tujuan"
+            hint = "IP WiFi / Host"
         }
         container.addView(tvInfo)
         container.addView(etIp)
@@ -273,13 +408,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val options = arrayOf(
             "📋 Salin URL Web Browser",
             "🔄 Refresh IP & Pindai Ulang WiFi",
-            if (isLocked) "🔓 Unlock IP (Otomatis)" else "🔒 Lock IP ke Alamat di Atas",
+            if (isLocked) "🔓 Unlock IP (Auto)" else "🔒 Lock IP",
             "📡 Jadikan HP Ini sebagai Host WiFi",
             "🔗 Gabung Manual ke IP di Atas"
         )
 
         AlertDialog.Builder(this)
-            .setTitle("Pengaturan WiFi & IP LAN")
+            .setTitle("WiFi & LAN IP")
             .setView(container)
             .setItems(options) { _, which ->
                 when (which) {
@@ -317,7 +452,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     }
                 }
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(AppStrings.tr(this, "close"), null)
             .show()
     }
 

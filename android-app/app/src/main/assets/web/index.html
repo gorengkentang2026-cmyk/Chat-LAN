@@ -86,7 +86,9 @@
             <span id="connectionStatus" class="status-pill online">Terhubung WiFi</span>
           </div>
         </div>
-        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Tutup">
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="openWebSettingsBtn" class="icon-btn subtle" title="Pengaturan (Tema &amp; Bahasa)">⚙</button>
+          <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Tutup">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -148,7 +150,8 @@
             <p id="typingIndicator" class="typing-text">Semua perangkat di WiFi ini dapat bergabung</p>
           </div>
         </div>
-        <div class="header-actions">
+        <div class="header-actions" style="display:flex; align-items:center; gap:8px;">
+          <button id="clearChatBtn" class="icon-btn subtle" title="Hapus Riwayat Chat">🧹</button>
           <span class="wifi-badge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
@@ -181,6 +184,9 @@
 
       <!-- Sticker Picker Panel -->
       <div id="stickerPanel" class="sticker-panel hidden"></div>
+
+      <!-- Mention Autocomplete Popup -->
+      <div id="mentionPopup" class="mention-popup hidden"></div>
 
       <!-- Composer -->
       <form id="chatForm" class="chat-composer">
@@ -244,8 +250,16 @@
   <!-- Create Group Modal -->
   <div id="createGroupModal" class="modal-overlay hidden">
     <div class="glass-card setup-card compact">
-      <h2>Buat Grup Baru</h2>
-      <p class="setup-subtitle" style="margin-bottom: 16px;">Buat ruang obrolan khusus untuk tim atau teman di WiFi ini.</p>
+      <h2 id="createGroupModalTitle">Buat Grup Baru</h2>
+      <p class="setup-subtitle" style="margin-bottom: 14px;">Buat ruang obrolan khusus &amp; pasang foto profil grup.</p>
+      <div class="avatar-picker-wrap">
+        <label for="groupAvatarInput" class="avatar-upload-ring" style="width:76px;height:76px;">
+          <img id="groupAvatarPreview" src="" alt="Group" class="hidden" />
+          <div id="groupAvatarPlaceholder" class="avatar-placeholder">📷</div>
+        </label>
+        <input type="file" id="groupAvatarInput" accept="image/*" hidden />
+        <span class="avatar-hint">Foto Profil Grup (opsional)</span>
+      </div>
       <div class="input-group">
         <label for="newGroupNameInput">Nama Grup</label>
         <input type="text" id="newGroupNameInput" placeholder="Contoh: Tim Proyek, Keluarga..." maxlength="28" />
@@ -254,6 +268,22 @@
         <button id="cancelCreateGroupBtn" class="btn-secondary">Batal</button>
         <button id="confirmCreateGroupBtn" class="btn-primary">Buat Grup</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Web Settings Modal (Theme & Language) -->
+  <div id="webSettingsModal" class="modal-overlay hidden">
+    <div class="glass-card setup-card compact">
+      <h2 id="webSettingsTitle">Pengaturan</h2>
+      <div class="input-group" style="margin-top:16px;">
+        <label id="themeSettingLabel">Tema Tampilan</label>
+        <button id="toggleThemeBtn" class="btn-secondary" style="width:100%;">🌙 Dark Mode (Klik untuk Light)</button>
+      </div>
+      <div class="input-group">
+        <label id="langSettingLabel">Bahasa / Language</label>
+        <button id="toggleLangBtn" class="btn-secondary" style="width:100%;">🌐 Bahasa Indonesia (Klik untuk English)</button>
+      </div>
+      <button id="closeWebSettingsBtn" class="btn-primary">Tutup</button>
     </div>
   </div>
 

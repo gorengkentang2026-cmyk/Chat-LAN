@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.lanchat.app.databinding.ActivityMainBinding
+import com.lanchat.app.ui.AppStrings
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("HardwareIds")
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppStrings.applySavedTheme(this)
         super.onCreate(savedInstanceState)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -68,6 +70,10 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        binding.etFirstName.hint = AppStrings.tr(this, "first_name")
+        binding.etLastName.hint = AppStrings.tr(this, "last_name")
+        binding.btnContinue.text = AppStrings.tr(this, "continue_btn")
 
         selectedAvatarUri = prefs.getString("avatar_uri", "") ?: ""
         if (selectedAvatarUri.isNotBlank()) {

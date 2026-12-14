@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_deep">#090B14</color>
-    <color name="bg_card">#14182A</color>
-    <color name="bg_surface">#1C2238</color>
-    <color name="stroke_glass">#2A314D</color>
-    <color name="text_primary">#F3F6FF</color>
-    <color name="text_secondary">#98A3C7</color>
-    <color name="text_muted">#667196</color>
-    <color name="accent_indigo">#6C63FF</color>
-    <color name="accent_cyan">#00D2FF</color>
-    <color name="success_green">#22C55E</color>
-    <color name="danger_red">#FF4D6D</color>
+    <!-- Light Mode Colors -->
+    <color name="bg_deep">#F3F6FB</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_surface">#EBF0F8</color>
+    <color name="stroke_glass">#D5DEED</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_muted">#6B7280</color>
+    <color name="accent_indigo">#5B52F5</color>
+    <color name="accent_cyan">#0284C7</color>
+    <color name="success_green">#16A34A</color>
+    <color name="danger_red">#E11D48</color>
+    <color name="bubble_received">#FFFFFF</color>
+    <color name="system_msg_bg">#E2E8F0</color>
 </resources>

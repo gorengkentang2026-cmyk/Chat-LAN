@@ -1,6 +1,8 @@
 package com.lanchat.app.network
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.lanchat.app.model.ChatGroup
 import com.lanchat.app.model.ChatMessage
 import com.lanchat.app.model.ChatUser
@@ -9,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -122,17 +125,23 @@ object ChatClientManager {
     fun startAsHost(context: Context, customShareIp: String? = null) {
         val appCtx = context.applicationContext
         val localIp = customShareIp?.takeIf { it.isNotBlank() } ?: UdpDiscovery.getLocalWifiIpAddress()
-        ServerHolder.stopServer()
-        val server = LocalChatServer(appCtx, port)
-        server.start(scope, "ALL USER ROOM ($displayName)")
-        ServerHolder.localServer = server
+
+        val svcIntent = Intent(appCtx, ChatHostService::class.java).apply {
+            action = ChatHostService.ACTION_START
+            putExtra(ChatHostService.EXTRA_ROOM_NAME, "ALL USER ROOM ($displayName)")
+            putExtra(ChatHostService.EXTRA_PORT, port)
+        }
+        ContextCompat.startForegroundService(appCtx, svcIntent)
 
         appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE).edit()
             .putString("last_mode", "host")
             .putString("last_host_ip", "127.0.0.1")
             .apply()
 
-        connectToHost(appCtx, "127.0.0.1", isHostMode = true, shareAddress = localIp)
+        scope.launch {
+            delay(350)
+            connectToHost(appCtx, "127.0.0.1", isHostMode = true, shareAddress = localIp)
+        }
     }
 
     fun connectToHost(context: Context, targetIp: String, isHostMode: Boolean, shareAddress: String) {
@@ -177,7 +186,19 @@ object ChatClientManager {
             onDisconnected = {
                 isConnected = false
                 scope.launch {
-                    notifyStatus("Terputus dari WiFi")
+                    notifyStatus("Menyambungkan ulang WiFi...")
+                    delay(2000)
+                    if (!isConnected) {
+                        val prefs = appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+                        val locked = if (prefs.getBoolean("is_ip_locked", false)) {
+                            prefs.getString("locked_ip", null)
+                        } else null
+                        if (isHost) {
+                            startAsHost(appCtx, shareIp)
+                        } else {
+                            autoConnectOrHost(appCtx, locked)
+                        }
+                    }
                 }
             }
         )
@@ -186,6 +207,61 @@ object ChatClientManager {
 
     fun sendRawJson(jsonString: String) {
         wsClient?.send(scope, jsonString)
+    }
+
+    fun createGroupManually(context: Context, groupName: String, avatarUrl: String = "") {
+        val clean = groupName.trim()
+        if (clean.isEmpty()) return
+        if (groupsList.none { it.name.equals(clean, ignoreCase = true) }) {
+            val tempId = "grp_${java.util.UUID.randomUUID().toString().take(8)}"
+            groupsList.add(ChatGroup(tempId, clean, avatarUrl))
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "create_group")
+            put("name", clean)
+            put("avatarUrl", avatarUrl)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun updateGroupAvatar(context: Context, groupId: String, avatarUrl: String) {
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            groupsList[idx] = groupsList[idx].copy(avatarUrl = avatarUrl)
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "update_group")
+            put("groupId", groupId)
+            put("avatarUrl", avatarUrl)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun deleteGroup(context: Context, groupId: String) {
+        if (groupId == "general") return
+        groupsList.removeAll { it.id == groupId }
+        messagesByRoom.remove(groupId)
+        unreadByRoom.remove(groupId)
+        ChatStorage.saveGroups(context.applicationContext, groupsList)
+        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+        listeners.forEach { it.onStateUpdated() }
+
+        val payload = JSONObject().apply {
+            put("type", "delete_group")
+            put("groupId", groupId)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun clearRoomHistory(context: Context, roomId: String) {
+        messagesByRoom.remove(roomId)
+        unreadByRoom[roomId] = 0
+        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+        listeners.forEach { it.onStateUpdated() }
     }
 
     fun clearUnread(roomId: String) {
@@ -226,6 +302,16 @@ object ChatClientManager {
             "groups" -> {
                 parseGroups(context, json.optJSONArray("groups"))
                 listeners.forEach { it.onStateUpdated() }
+            }
+            "delete_group" -> {
+                val gId = json.optString("groupId", "")
+                if (gId.isNotEmpty() && gId != "general") {
+                    groupsList.removeAll { it.id == gId }
+                    messagesByRoom.remove(gId)
+                    ChatStorage.saveGroups(context, groupsList)
+                    ChatStorage.saveMessages(context, messagesByRoom)
+                    listeners.forEach { it.onStateUpdated() }
+                }
             }
             "users" -> {
                 parseUsers(context, json.optJSONArray("users"))
@@ -298,10 +384,15 @@ object ChatClientManager {
         val incoming = mutableListOf<ChatGroup>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            incoming.add(ChatGroup(o.optString("id"), o.optString("name")))
+            incoming.add(ChatGroup(o.optString("id"), o.optString("name"), o.optString("avatarUrl", "")))
         }
         incoming.forEach { g ->
-            if (groupsList.none { it.id == g.id }) groupsList.add(g)
+            val idx = groupsList.indexOfFirst { it.id == g.id || it.name.equals(g.name, ignoreCase = true) }
+            if (idx >= 0) {
+                groupsList[idx] = g
+            } else {
+                groupsList.add(g)
+            }
         }
         ChatStorage.saveGroups(context, groupsList)
     }

@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -20,6 +22,7 @@ import com.lanchat.app.databinding.ActivityChatBinding
 import com.lanchat.app.model.ChatMessage
 import com.lanchat.app.network.ChatClientManager
 import com.lanchat.app.network.ImageUploader
+import com.lanchat.app.ui.AppStrings
 import com.lanchat.app.ui.ChatAdapter
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -78,10 +81,25 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
+    private val pickGroupAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && roomId.startsWith("grp_")) {
+            lifecycleScope.launch {
+                val url = ImageUploader.uploadImageUri(this@ChatActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                if (url != null) {
+                    ChatClientManager.updateGroupAvatar(this@ChatActivity, roomId, url)
+                    Toast.makeText(this@ChatActivity, "Foto grup diperbarui", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppStrings.applySavedTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        binding.etMessage.hint = AppStrings.tr(this, "type_msg_hint")
 
         roomId = intent.getStringExtra("room_id") ?: "general"
         roomTitle = intent.getStringExtra("room_title") ?: "ALL USER ROOM"
@@ -119,6 +137,18 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.btnBack.setOnClickListener { finish() }
         binding.btnAttachPhoto.setOnClickListener { showMediaPickerChoice() }
         binding.btnSticker.setOnClickListener { showStickerPickerDialog() }
+        binding.btnMention.setOnClickListener { showMentionPickerDialog(removeTrailingAt = false) }
+        binding.etMessage.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (count == 1 && s != null && start < s.length && s[start] == '@') {
+                    if (start == 0 || s[start - 1] == ' ') {
+                        showMentionPickerDialog(removeTrailingAt = true)
+                    }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         binding.btnRemovePhoto.setOnClickListener {
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
@@ -129,7 +159,9 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             binding.replyBar.visibility = View.GONE
         }
         binding.btnSend.setOnClickListener { sendMessage() }
-        binding.btnEditProfile.visibility = View.GONE
+        binding.btnEditProfile.visibility = View.VISIBLE
+        binding.btnEditProfile.setImageResource(android.R.drawable.ic_menu_more)
+        binding.btnEditProfile.setOnClickListener { showChatMenuDialog() }
         binding.btnOnlineUsers.visibility = View.VISIBLE
 
         refreshMessages()
@@ -197,19 +229,92 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             .show()
     }
 
+    private fun showMentionPickerDialog(removeTrailingAt: Boolean) {
+        val users = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
+            .distinctBy { it.userId }
+            .filter { it.userId != ChatClientManager.userId && it.name.isNotBlank() }
+
+        if (users.isEmpty()) {
+            Toast.makeText(this, "Belum ada user lain untuk ditandai", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = users.map { "@${it.name}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Tag Akun di Chat")
+            .setItems(labels) { _, which ->
+                val tag = "@${users[which].name} "
+                val current = binding.etMessage.text.toString()
+                val base = if (removeTrailingAt && current.endsWith("@")) {
+                    current.dropLast(1)
+                } else {
+                    current
+                }
+                val updated = "$base$tag"
+                binding.etMessage.setText(updated)
+                binding.etMessage.setSelection(updated.length)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun showChatMenuDialog() {
+        val actions = mutableListOf<String>()
+        val callbacks = mutableListOf<() -> Unit>()
+
+        if (roomId.startsWith("grp_")) {
+            actions.add(AppStrings.tr(this, "change_group_photo"))
+            callbacks.add { pickGroupAvatarLauncher.launch("image/*") }
+        }
+
+        actions.add(AppStrings.tr(this, "clear_chat_action"))
+        callbacks.add {
+            AlertDialog.Builder(this)
+                .setTitle(AppStrings.tr(this, "delete_chat_title"))
+                .setMessage(AppStrings.tr(this, "delete_chat_msg"))
+                .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                    ChatClientManager.clearRoomHistory(this, roomId)
+                }
+                .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                .show()
+        }
+
+        if (roomId.startsWith("grp_")) {
+            actions.add("🗑 " + AppStrings.tr(this, "delete_group_title").removeSuffix("?"))
+            callbacks.add {
+                AlertDialog.Builder(this)
+                    .setTitle(AppStrings.tr(this, "delete_group_title"))
+                    .setMessage(AppStrings.tr(this, "delete_group_msg"))
+                    .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                        ChatClientManager.deleteGroup(this, roomId)
+                        finish()
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(roomTitle)
+            .setItems(actions.toTypedArray()) { _, which -> callbacks[which].invoke() }
+            .show()
+    }
+
     private fun showMessageActionsDialog(msg: ChatMessage) {
-        val options = mutableListOf("↩ Balas Pesan", "😊 Kasih Reaksi")
+        val options = mutableListOf(
+            AppStrings.tr(this, "reply_action"),
+            AppStrings.tr(this, "react_action")
+        )
         if (msg.userId == ChatClientManager.userId) {
-            options.add("🗑 Hapus Pesan")
+            options.add(AppStrings.tr(this, "delete_action"))
         }
         AlertDialog.Builder(this)
-            .setTitle("Aksi Pesan")
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> {
                         replyToMessage = msg
                         binding.replyBar.visibility = View.VISIBLE
-                        binding.tvReplyTargetName.text = "Membalas ${msg.name.ifBlank { "User" }}"
+                        binding.tvReplyTargetName.text = msg.name.ifBlank { "User" }
                         binding.tvReplyTargetText.text = when {
                             msg.sticker.isNotBlank() -> "Stiker ${msg.sticker}"
                             msg.videoUrl.isNotBlank() -> "🎥 Video"
@@ -219,12 +324,19 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     }
                     1 -> showReactionPicker(msg)
                     2 -> {
-                        val payload = JSONObject().apply {
-                            put("type", "delete_message")
-                            put("messageId", msg.id)
-                            put("roomId", roomId)
-                        }.toString()
-                        ChatClientManager.sendRawJson(payload)
+                        AlertDialog.Builder(this)
+                            .setTitle(AppStrings.tr(this, "delete_msg_title"))
+                            .setMessage(AppStrings.tr(this, "delete_msg_confirm"))
+                            .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                                val payload = JSONObject().apply {
+                                    put("type", "delete_message")
+                                    put("messageId", msg.id)
+                                    put("roomId", roomId)
+                                }.toString()
+                                ChatClientManager.sendRawJson(payload)
+                            }
+                            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                            .show()
                     }
                 }
             }
