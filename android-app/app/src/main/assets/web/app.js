@@ -637,6 +637,11 @@
     if (e.key === 'Enter') enterRoom();
   });
 
+  // Jika sudah pernah daftar, langsung masuk ke beranda chat tanpa login ulang
+  if (accountRegistered && myName) {
+    enterRoom();
+  }
+
   attachImageBtn.addEventListener('click', () => chatImageInput.click());
   chatImageInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];

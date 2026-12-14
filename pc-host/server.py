@@ -332,6 +332,16 @@ def handle_client(conn):
         elif method == "GET" and path == "/app.js":
             with open(os.path.join(WEB_DIR, "app.js"), "rb") as f:
                 send_http(conn, 200, "application/javascript; charset=utf-8", f.read())
+        elif method == "GET" and path == "/favicon.png":
+            with open(os.path.join(WEB_DIR, "favicon.png"), "rb") as f:
+                send_http(conn, 200, "image/png", f.read())
+        elif method == "GET" and path == "/api/ping":
+            ping_obj = {
+                "app": "ChatLAN",
+                "hostName": "Chat LAN PC",
+                "online": len(build_users_list()),
+            }
+            send_http(conn, 200, "application/json", json.dumps(ping_obj).encode("utf-8"))
         elif method == "GET" and path.startswith("/uploads/"):
             fname = os.path.basename(path)
             fpath = os.path.join(UPLOAD_DIR, fname)

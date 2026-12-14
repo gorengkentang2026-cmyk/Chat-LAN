@@ -11,18 +11,25 @@ android {
         applicationId = "com.lanchat.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        val runNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = runNum
+        versionName = "1.0.$runNum"
     }
 
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("KEYSTORE_FILE")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
+            val ksEnv = System.getenv("KEYSTORE_FILE")
+            if (!ksEnv.isNullOrBlank() && file(ksEnv).exists()) {
+                storeFile = file(ksEnv)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+            } else {
+                storeFile = file("chatlan.p12")
+                storeType = "PKCS12"
+                storePassword = "chatlan_release_key"
+                keyAlias = "chatlan"
+                keyPassword = "chatlan_release_key"
             }
         }
     }
@@ -30,10 +37,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            val ksPath = System.getenv("KEYSTORE_FILE")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

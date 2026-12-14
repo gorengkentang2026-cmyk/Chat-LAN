@@ -66,6 +66,7 @@ class LocalChatServer(
         }
 
         discoveryJob = UdpDiscovery.startHostResponder(
+            context = context,
             scope = scope,
             hostNameProvider = { hostName },
             port = port,
@@ -155,6 +156,17 @@ class LocalChatServer(
                 }
                 method == "GET" && path == "/app.js" -> {
                     serveAsset(output, "web/app.js", "application/javascript; charset=utf-8")
+                }
+                method == "GET" && path == "/favicon.png" -> {
+                    serveAsset(output, "web/favicon.png", "image/png")
+                }
+                method == "GET" && path == "/api/ping" -> {
+                    val resp = JSONObject().apply {
+                        put("app", "ChatLAN")
+                        put("hostName", hostName)
+                        put("online", wsClients.count { it.userId.isNotEmpty() })
+                    }.toString()
+                    writeHttpResponse(output, 200, "application/json", resp.toByteArray(Charsets.UTF_8))
                 }
                 method == "GET" && path.startsWith("/uploads/") -> {
                     val fileName = path.removePrefix("/uploads/").replace("..", "")

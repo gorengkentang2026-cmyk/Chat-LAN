@@ -71,6 +71,36 @@ class MainActivity : AppCompatActivity() {
         val isRegistered = prefs.getBoolean("account_registered", false)
         val savedFirst = prefs.getString("first_name", "") ?: ""
         val savedLast = prefs.getString("last_name", "") ?: ""
+        val forceLobby = intent.getBooleanExtra("force_lobby", false)
+
+        if (isRegistered && savedFirst.isNotEmpty() && !forceLobby) {
+            val fullName = "$savedFirst $savedLast".trim()
+            val lastMode = prefs.getString("last_mode", "client") ?: "client"
+            val isHost = lastMode == "host"
+            val currentIp = if (prefs.getBoolean("is_ip_locked", false)) {
+                prefs.getString("locked_ip", UdpDiscovery.getLocalWifiIpAddress()) ?: "127.0.0.1"
+            } else {
+                UdpDiscovery.getLocalWifiIpAddress()
+            }
+            val hostIp = if (isHost) "127.0.0.1" else (prefs.getString("last_host_ip", currentIp) ?: currentIp)
+            val shareIp = if (isHost) currentIp else hostIp
+            val savedAvatar = prefs.getString("avatar_uri", "") ?: ""
+
+            val chatIntent = Intent(this, ChatActivity::class.java).apply {
+                putExtra("user_id", userId)
+                putExtra("device_id", deviceId)
+                putExtra("display_name", fullName)
+                putExtra("avatar_uri", savedAvatar)
+                putExtra("host_ip", hostIp)
+                putExtra("port", 8080)
+                putExtra("is_host", isHost)
+                putExtra("share_ip", shareIp)
+            }
+            startActivity(chatIntent)
+            finish()
+            return
+        }
+
         binding.etFirstName.setText(savedFirst)
         binding.etLastName.setText(savedLast)
         if (isRegistered && savedFirst.isNotEmpty()) {
@@ -212,7 +242,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvNoRooms.visibility = View.VISIBLE
         binding.tvNoRooms.text = "Memindai room di jaringan WiFi..."
 
-        scanJob = UdpDiscovery.scanRooms(lifecycleScope) { room ->
+        scanJob = UdpDiscovery.scanRooms(this, lifecycleScope) { room ->
             runOnUiThread {
                 binding.tvNoRooms.visibility = View.GONE
                 roomAdapter.addOrUpdateRoom(room)
@@ -222,6 +252,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun joinRoom(userId: String, hostIp: String, port: Int, isHost: Boolean, shareIp: String) {
         val fullName = saveAndValidateAccount() ?: return
+        prefs.edit()
+            .putString("last_mode", if (isHost) "host" else "client")
+            .putString("last_host_ip", hostIp)
+            .apply()
+
         val intent = Intent(this, ChatActivity::class.java).apply {
             putExtra("user_id", userId)
             putExtra("device_id", deviceId)

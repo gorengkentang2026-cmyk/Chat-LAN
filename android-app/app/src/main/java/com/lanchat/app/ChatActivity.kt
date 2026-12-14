@@ -29,10 +29,13 @@ import com.lanchat.app.model.ChatGroup
 import com.lanchat.app.model.ChatMessage
 import com.lanchat.app.model.ChatUser
 import com.lanchat.app.network.ImageUploader
+import com.lanchat.app.network.LocalChatServer
 import com.lanchat.app.network.ServerHolder
+import com.lanchat.app.network.UdpDiscovery
 import com.lanchat.app.network.WebSocketClient
 import com.lanchat.app.ui.ChatAdapter
 import com.lanchat.app.ui.OnlineUsersAdapter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,6 +60,8 @@ class ChatActivity : AppCompatActivity() {
     private var isHost: Boolean = false
     private var serverBaseUrl: String = ""
     private var isForeground: Boolean = true
+    private var autoScanJob: Job? = null
+    private var isConnected: Boolean = false
 
     private val onlineUsers = mutableListOf<ChatUser>()
     private val groupsList = mutableListOf(ChatGroup("general", "ALL USER ROOM"))
@@ -137,6 +142,12 @@ class ChatActivity : AppCompatActivity() {
         isHost = intent.getBooleanExtra("is_host", false)
         val shareIp = intent.getStringExtra("share_ip") ?: hostIp
 
+        if (isHost && ServerHolder.localServer == null) {
+            val server = LocalChatServer(applicationContext, port)
+            server.start(lifecycleScope, "ALL USER ROOM ($displayName)")
+            ServerHolder.localServer = server
+        }
+
         serverBaseUrl = "http://$hostIp:$port"
         val shareUrl = "http://$shareIp:$port"
 
@@ -162,7 +173,13 @@ class ChatActivity : AppCompatActivity() {
         }
         binding.rvMessages.adapter = chatAdapter
 
-        binding.btnBack.setOnClickListener { finish() }
+        binding.btnBack.setOnClickListener {
+            val lobby = Intent(this, MainActivity::class.java).apply {
+                putExtra("force_lobby", true)
+            }
+            startActivity(lobby)
+            finish()
+        }
         binding.btnAttachPhoto.setOnClickListener { showMediaPickerChoice() }
         binding.btnSticker.setOnClickListener { showStickerPickerDialog() }
         binding.btnRemovePhoto.setOnClickListener {
@@ -263,10 +280,13 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun connectWebSocket() {
+        wsClient?.disconnect()
         wsClient = WebSocketClient(
             host = hostIp,
             port = port,
             onConnected = {
+                isConnected = true
+                autoScanJob?.cancel()
                 runOnUiThread {
                     binding.tvSubtitleInfo.text = "● Terhubung WiFi LAN"
                 }
@@ -295,12 +315,33 @@ class ChatActivity : AppCompatActivity() {
                 runOnUiThread { handleServerMessage(raw) }
             },
             onDisconnected = {
+                isConnected = false
                 runOnUiThread {
-                    binding.tvSubtitleInfo.text = "Terputus dari room"
+                    binding.tvSubtitleInfo.text = if (isHost) "Server terhenti" else "Mencari Host di WiFi..."
+                }
+                if (!isHost && !isFinishing && !isDestroyed) {
+                    autoDiscoverAndReconnect()
                 }
             }
         )
         wsClient?.connect(lifecycleScope)
+    }
+
+    private fun autoDiscoverAndReconnect() {
+        if (autoScanJob?.isActive == true) return
+        autoScanJob = UdpDiscovery.scanRooms(this, lifecycleScope, port) { room ->
+            if (!isConnected) {
+                hostIp = room.ipAddress
+                serverBaseUrl = "http://$hostIp:$port"
+                getSharedPreferences("chatlan_prefs", MODE_PRIVATE).edit()
+                    .putString("last_host_ip", hostIp)
+                    .apply()
+                runOnUiThread {
+                    binding.tvWebUrl.text = "Browser: http://$hostIp:$port"
+                    connectWebSocket()
+                }
+            }
+        }
     }
 
     private fun handleServerMessage(raw: String) {
@@ -661,6 +702,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        autoScanJob?.cancel()
         wsClient?.disconnect()
         if (isHost) {
             ServerHolder.stopServer()
